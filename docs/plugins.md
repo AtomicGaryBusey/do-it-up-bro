@@ -1,7 +1,7 @@
 # Optional native plugin bundles
 
-`dub install` remains the direct skill installer. For an isolated Claude Code or
-Grok plugin, export a host-specific bundle from this checkout or installed wheel:
+`dub install` remains the direct skill installer. For an isolated Claude Code,
+Grok, Muse, or Vibe plugin, export a host-specific bundle from this checkout or installed wheel:
 
 ```sh
 dub plugin --provider claude --output /private/tmp/dub-claude --dry-run

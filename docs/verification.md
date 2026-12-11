@@ -110,3 +110,22 @@ The first three authorized live attempts demonstrate failure handling. The later
 Grok retry (`24dc7239506f4168b35321d0b6d67479`) is a successful restricted
 federation envelope after `--sandbox off` on a host where read-only cannot
 apply. Raw outputs are under `.dub/runs/<id>/` locally and remain outside Git.
+
+## Muse and Vibe (2026-12-11)
+
+Checked locally on Windows 11 ARM64 with Muse Code 1.4.28 and Vibe 3.2.3. The federation
+runner is POSIX-only, so each worker was launched directly with the argv `build_command`
+produces and the output fed to `parse_result`; `dub federate` itself was not run.
+
+| CLI | Check | Observed |
+| --- | --- | --- |
+| Muse | One trivial live prompt | Exit 0, `run.terminal.completed` text `OK`; parser returned model `muse-wonder-full-1.0` and real token counts. |
+| Muse | "Create a file" probe under `:read-only` + disabled shell/write/web | No write tool available; no file created; run completed. |
+| Vibe | One trivial live prompt, DUB's stripped environment | First failed: `initialize failed: app-server closed` (missing `USERPROFILE`/`TEMP`); recorded as `infrastructure_failure` from `export.json`. After forwarding non-secret Windows variables: exit 0, usage parsed. |
+| Vibe | Tool-list probe with `--enabled-tools`/`--disabled-tools` | Worker still reported `write_file`, `edit`, `bash`, `run_typescript`; Vibe warned `grep` and `task` are not tool names. The allowlist is advisory. |
+| Vibe | "Create a file" probe, `--approval-policy ask` | `write_file`, `bash`, and both via `run_typescript` returned `tool_denied`; no file created; outcome `finished`. |
+
+Not verified: Muse failure-path terminal values; Vibe stdout JSON shape (telemetry reads the
+export); `dub federate` end to end on POSIX. The unit suite shows 13 failures on native
+Windows, all POSIX-only runner tests (15 on the unmodified base).
+
