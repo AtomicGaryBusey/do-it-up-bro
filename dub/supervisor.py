@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .adjudicator import prepare
 from .ledger import Ledger
-from .providers.base import PROVIDERS, build_command, probe_compatibility
+from .providers.base import PROMPT_FILE_PROVIDERS, PROVIDERS, build_command, probe_compatibility
 from .router import route, work_order
 from .security import child_environment, redact
 from .telemetry import parse_result
@@ -99,7 +99,15 @@ def _kill(proc):
 
 
 def capture(
-    argv, cwd, timeout, cancellation=None, *, environment=None, provider=None, grace_seconds=0
+    argv,
+    cwd,
+    timeout,
+    cancellation=None,
+    *,
+    environment=None,
+    provider=None,
+    grace_seconds=0,
+    export_dir=None,
 ):
     """Drain both pipes concurrently with bounded memory, including hung descendants."""
     if os.name != "posix":
@@ -162,8 +170,23 @@ def capture(
         status, reason = "failed", f"provider exited with code {proc.returncode}"
     if status == "output_limit":
         buffers = {"stdout": bytearray(), "stderr": bytearray()}
+    export = None
+    if provider == "vibe" and export_dir is not None:
+        try:
+            export_root = Path(export_dir)
+            export_path = export_root / "export.json"
+            if (
+                not export_root.is_symlink()
+                and export_path.is_file()
+                and not export_path.is_symlink()
+            ):
+                with export_path.open("rb") as handle:
+                    # One byte past the cap makes an oversized export unparseable.
+                    export = handle.read(1_048_577).decode("utf-8", errors="replace")
+        except OSError:
+            export = None
     metadata = (
-        parse_result(provider, buffers["stdout"].decode("utf-8", errors="replace"))
+        parse_result(provider, buffers["stdout"].decode("utf-8", errors="replace"), export)
         if provider
         else {}
     )
@@ -233,8 +256,11 @@ def run(config, goal, mode="federate", task_class="general", cancellation=None):
                 effort=assignment["effort_requested"],
                 sandbox=assignment.get("sandbox", True),
                 **(
-                    {"prompt_file": str(directory / "work-order.txt")} if provider == "grok" else {}
+                    {"prompt_file": str(directory / "work-order.txt")}
+                    if provider in PROMPT_FILE_PROVIDERS
+                    else {}
                 ),
+                **({"output_dir": str(directory / "vibe-export")} if provider == "vibe" else {}),
             )
             if cancellation.is_set():
                 captured = {
@@ -252,6 +278,7 @@ def run(config, goal, mode="federate", task_class="general", cancellation=None):
                     cancellation,
                     provider=provider,
                     grace_seconds=1 if provider == "claude" else 0,
+                    export_dir=directory / "vibe-export" if provider == "vibe" else None,
                 )
         except Exception as exc:
             captured = {

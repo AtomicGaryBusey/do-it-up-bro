@@ -12,8 +12,8 @@ from dub.assets import asset_root
 
 def export_plugin(provider: str, output: Path, dry_run: bool = False, force: bool = False) -> dict:
     """Build a host-specific plugin; replacements preserve a non-discoverable archive."""
-    if provider not in {"claude", "grok"}:
-        raise ValueError("Plugin export supports claude and grok only")
+    if provider not in {"claude", "grok", "muse", "vibe"}:
+        raise ValueError("Plugin export supports claude, grok, muse, and vibe only")
     output = Path(output).expanduser().absolute()
     if output == Path(output.anchor) or output == Path.home() or output == Path.cwd():
         raise ValueError("Plugin output must be a dedicated bundle directory")
@@ -38,10 +38,15 @@ def export_plugin(provider: str, output: Path, dry_run: bool = False, force: boo
     if provider == "grok":
         files["agents/dub-reader.md"] = root / "adapters/grok/readonly-agent.md"
         files["workflows/dub-campaign.rhai"] = root / "adapters/grok/do-it-up-bro.rhai"
+    if provider == "vibe":
+        files["ai.mistral.vibe/agents/dub-reader.toml"] = root / "adapters/vibe/readonly-agent.toml"
     for path in files.values():
         if not path.is_file() or path.is_symlink():
             raise ValueError(f"Invalid plugin source: {path}")
-    manifest_path = ".claude-plugin/plugin.json" if provider == "claude" else "plugin.json"
+    manifest_path = {
+        "claude": ".claude-plugin/plugin.json",
+        "muse": ".muse-plugin/plugin.json",
+    }.get(provider, "plugin.json")
     result = {
         "provider": provider,
         "destination": str(output),
@@ -67,17 +72,45 @@ def export_plugin(provider: str, output: Path, dry_run: bool = False, force: boo
             shutil.copy2(src, dest)
         manifest = bundle / manifest_path
         manifest.parent.mkdir(parents=True, exist_ok=True)
-        manifest.write_text(
-            json.dumps(
-                {
-                    "name": "do-it-up-bro",
-                    "version": "0.1.0",
-                    "description": "Native DUB orchestration skill and host adapter",
-                    "author": {"name": "AtomicGaryBusey"},
+        document = {
+            "name": "do-it-up-bro",
+            "version": "0.1.0",
+            "description": "Native DUB orchestration skill and host adapter",
+            "author": {"name": "AtomicGaryBusey"},
+        }
+        if provider == "vibe":
+            # Vibe's native manifest is strict (extra fields are rejected).
+            document = {
+                "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "name": "do-it-up-bro",
+                "version": "0.1.0",
+                "description": document["description"],
+                "author": {"name": "AtomicGaryBusey"},
+                "extensions": {
+                    "ai.mistral.vibe": {"schemaVersion": 1, "displayName": "Do It Up, Bro"}
                 },
-                indent=2,
-            )
-            + "\n",
+            }
+        if provider == "muse":
+            # Muse requires its native schema; agents are not a plugin capability there.
+            document = {
+                "schemaVersion": 1,
+                "name": "do-it-up-bro",
+                "displayName": "Do It Up, Bro",
+                "version": "0.1.0",
+                "description": "Native DUB orchestration skill and host adapter",
+                "compat": {"source": "native", "manifestDir": ".muse-plugin"},
+                "capabilities": {
+                    "skills": [
+                        {
+                            "id": "do-it-up-bro",
+                            "path": "skills/do-it-up-bro/SKILL.md",
+                            "enabledDefault": True,
+                        }
+                    ]
+                },
+            }
+        manifest.write_text(
+            json.dumps(document, indent=2) + "\n",
             encoding="utf-8",
         )
         if exists:

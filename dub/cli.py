@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         "--force", action="store_true", help="Replace existing entry, preserving a backup"
     )
     plugin = commands.add_parser("plugin", help="Export an optional native plugin bundle")
-    plugin.add_argument("--provider", required=True, choices=["claude", "grok"])
+    plugin.add_argument("--provider", required=True, choices=["claude", "grok", "muse", "vibe"])
     plugin.add_argument("--output", required=True, type=Path)
     plugin.add_argument("--dry-run", action="store_true")
     plugin.add_argument("--force", action="store_true", help="Archive an existing output first")

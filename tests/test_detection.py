@@ -59,6 +59,49 @@ class DetectionTests(unittest.TestCase):
         self.assertIn("  - Read", policy)
         self.assertNotIn("  - Bash", policy)
 
+    def test_muse_and_vibe_restrictions(self):
+        args = build_command("muse", "muse", "-x", effort="ultra")
+        self.assertEqual(args[:3], ["muse", "exec", "--json"])
+        self.assertEqual(args[args.index("--permission-profile") + 1], ":read-only")
+        for flag in ("--disable-shell", "--disable-write", "--disable-web-tools"):
+            self.assertIn(flag, args)
+        for flag in ("--yolo", "--disable-sandbox", "--disable-approval", "--trust-workspace"):
+            self.assertNotIn(flag, args)
+        self.assertEqual(args[-2:], ["--", "-x"])
+        self.assertEqual(args[args.index("--reasoning-effort") + 1], "ultra")
+        self.assertEqual(
+            build_command("muse", "muse", "t", prompt_file="/p")[-2:], ["--prompt-file", "/p"]
+        )
+        args = build_command("vibe", "vibe", "x", effort="max")
+        tools = [args[i + 1] for i, a in enumerate(args) if a == "--enabled-tools"]
+        self.assertEqual(tools, ["read_file"])
+        self.assertEqual(args[args.index("--approval-policy") + 1], "ask")
+        for flag in ("--auto-approve", "--yolo", "--smart-approve", "--trust"):
+            self.assertNotIn(flag, args)
+        self.assertEqual(args[-2:], ["-p", "x"])
+        disabled = [args[i + 1] for i, a in enumerate(args) if a == "--disabled-tools"]
+        self.assertTrue({"bash", "edit", "write_file", "web_fetch"} <= set(disabled))
+        self.assertEqual(build_command("vibe", "vibe", "t", output_dir="/o")[-2:], ["-p", "t"])
+        self.assertEqual(args.count("--output-dir"), 0)
+        self.assertIn("--output-dir", build_command("vibe", "vibe", "t", output_dir="/o"))
+        self.assertEqual(args[args.index("--thinking") + 1], "max")
+        self.assertEqual(
+            build_command("vibe", "vibe", "t", prompt_file="/p")[-2:], ["--prompt-file", "/p"]
+        )
+        for key, bad in (("muse", "ultra!"), ("vibe", "ultra")):
+            with self.assertRaises(ValueError):
+                build_command(key, key, "t", effort=bad)
+            with self.assertRaises(ValueError):
+                build_command(key, key, "t", model="--bad")
+        with self.assertRaises(ValueError):
+            build_command("vibe", "vibe", "--auto-approve")
+        self.assertEqual(
+            build_command("vibe", "vibe", "--auto-approve", prompt_file="/p")[-2:],
+            ["--prompt-file", "/p"],
+        )
+        with self.assertRaises(ValueError):
+            build_command("kimi", "kimi", "t", prompt_file="/p")
+
     def test_capability_gates_and_effort(self):
         with self.assertRaises(ValueError):
             build_command("google", "gemini", "test")

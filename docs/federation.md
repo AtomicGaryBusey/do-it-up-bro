@@ -29,7 +29,10 @@ apply (Docker Desktop `docker.sock` symlink on this machine). `[providers.grok]
 sandbox = false` passes `--sandbox off`; tool restrictions remain. Do not treat
 `--sandbox off` as isolation. Claude uses restricted mode, strict MCP configuration, no
 permission prompts, no skill expansion or session persistence, and explicit
-read/search tools. Kimi loads an enforced read/search custom agent. Both Google
+read/search tools. Kimi loads an enforced read/search custom agent. Muse runs `exec` with the `:read-only`
+profile and shell, write, and web tools disabled by flag. Vibe pins `--approval-policy ask`, which
+headlessly denies writes and shell (its tool allowlist is advisory, verified live); its
+telemetry comes from the `--output-dir` export, not stdout. Both Google
 harnesses remain gated. Grok's sandbox can fail open; it is supplementary to tool
 restriction, not proof of OS isolation. Managed policy and startup hooks require
 trusted local configuration; DUB does not override administrators.

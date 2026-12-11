@@ -9,6 +9,7 @@ PROVIDER_HOME_VARIABLES = {
     "claude": "CLAUDE_CONFIG_DIR",
     "grok": "GROK_HOME",
     "kimi": "KIMI_CODE_HOME",
+    "vibe": "VIBE_HOME",
 }
 
 _SECRET_NAME = re.compile(
@@ -84,6 +85,19 @@ def child_environment(provider: str | None = None) -> dict[str, str]:
         "WINDIR",
         "APPDATA",
         "LOCALAPPDATA",
+        # Windows locations and shell plumbing; none carries credentials. Without
+        # them CLIs cannot find their home, keyring, or a writable temp directory.
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "USERNAME",
+        "TEMP",
+        "TMP",
+        "COMSPEC",
+        "PATHEXT",
+        "SYSTEMDRIVE",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
         "XDG_CONFIG_HOME",
         "XDG_DATA_HOME",
         "XDG_CACHE_HOME",
