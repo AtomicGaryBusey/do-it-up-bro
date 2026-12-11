@@ -51,10 +51,10 @@ that in setup scripts using `set -e`. Use `--force` only for deliberate replacem
 it preserves a backup outside skill discovery.
 
 Use `--project .` from the intended repository, or provide its absolute path, for
-project-local installation. Codex and Antigravity share the project destination
-`.agents/skills/do-it-up-bro`: new project installs contain both adapters and a
-host-selection entrypoint. Installing the second host is a no-op when the bundle
-is identical. Older or modified bundles still require deliberate `--force` with a
+project-local installation. Codex, Antigravity, Muse, and Vibe all discover the shared
+destination `.agents/skills/do-it-up-bro`: new project installs (and Muse/Vibe personal
+installs) contain every host adapter and a host-selection entrypoint. Installing another
+of these hosts is a no-op when the bundle is identical. Older or modified bundles still require deliberate `--force` with a
 backup. Installation
 copies the skill and adapter without editing host settings. [Installation details](docs/installing.md).
 
@@ -92,8 +92,9 @@ Start a fresh Codex session if it does not appear in `/skills` immediately.
 
 ## Providers
 
-Capabilities were checked against first-party documentation on **2026-09-18**.
-See the [research matrix](docs/research/vendor-capabilities.md) for sources,
+Capabilities were checked against first-party documentation on **2026-09-18**; Muse
+Code 1.4.28 and Vibe 3.2.3 were checked against the local CLIs on **2026-12-10/11**, including
+one live call each. See the [research matrix](docs/research/vendor-capabilities.md) for sources,
 limitations, and local versions.
 
 | Host | `--provider` key | Native protocol | Local federation |
@@ -106,6 +107,13 @@ limitations, and local versions.
 | Moonshot Kimi Code | `kimi` | Agents and AgentSwarm | Print mode with enforced read/search agent |
 | Meta Muse Code | `muse` | Skills, agent delegation, worktrees | `muse exec` with shell/write/web disabled |
 | Mistral Vibe | `vibe` | Skills, `task` subagents, worktrees | Headless, `--approval-policy ask` (denies writes/shell), `--output-dir` export |
+
+Muse and Vibe discover the shared `~/.agents/skills` directory, so a Codex install is already
+visible to them (`dub install --provider muse|vibe` reports `already-installed`). Their
+federation workers differ in what enforces read-only: Muse uses its `:read-only` profile
+with shell/write/web disabled; Vibe relies on `--approval-policy ask`, because its tool
+allowlist did not disable other tools in testing. See the [Muse](adapters/muse/README.md)
+and [Vibe](adapters/vibe/README.md) adapters for verified behavior and limits.
 
 Install Antigravity CLI support with `dub install --provider agy`; its personal
 skill directory differs from Gemini's. See the [Antigravity adapter](adapters/agy/README.md).
@@ -204,7 +212,8 @@ their restrictions. Help compatibility is not proof of runtime enforcement.
 
 Results live in `.dub/runs/<run-id>/`: plans, work orders, separate stdout/stderr,
 status records, SQLite telemetry, and `SYNTHESIS.md` for the chosen host. A successful
-process is not a verified solution. Recognized Claude/Grok error envelopes also
+process is not a verified solution. Recognized Claude/Grok error envelopes, Muse
+non-completed terminal records, and Vibe non-`finished` export outcomes also
 mark a worker failed even when its process exits zero. Validated optional usage
 and observed model metadata are recorded; missing or incomplete data stays unknown.
 The host must adjudicate, test, and execute

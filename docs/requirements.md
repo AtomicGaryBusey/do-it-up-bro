@@ -12,7 +12,7 @@ explicit target and preserve the current Herdr session/socket context. Do not
 broadcast to connected agents, change integrations, or start panes automatically.
 Dry-run must make no control calls. Verify command construction with fakes, and
 document lifecycle wait, ambiguous delivery on timeout, and no automatic retry.
-Herdr is a transport to an existing host, not a sixth model vendor.
+Herdr is a transport to an existing host, not a model vendor.
 
 ## Verified v0.1 boundaries
 

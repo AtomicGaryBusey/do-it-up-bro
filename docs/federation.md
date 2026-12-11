@@ -52,9 +52,9 @@ process table and vendor session handling. DUB's persisted artifacts redact know
 secret environment values, common token prefixes, bearer strings, and labelled
 credentials. Redaction is best-effort, not an arbitrary-secret detector. DUB does
 not execute emitted code or treat child instructions as trusted authority.
-Grok reads the redacted work-order artifact through `--prompt-file`; the original
-goal still entered DUB through argv. Other providers retain single-argument prompts.
-`CLAUDE_CONFIG_DIR`, `GROK_HOME`, and `KIMI_CODE_HOME` are passed only to their own
+Grok, Muse, and Vibe read the redacted work-order artifact through `--prompt-file`; the
+original goal still entered DUB through argv. Other providers retain single-argument prompts.
+`CLAUDE_CONFIG_DIR`, `GROK_HOME`, `KIMI_CODE_HOME`, and `VIBE_HOME` are passed only to their own
 workers. Claude restricted mode ignores ordinary model/effort settings: configure
 explicit DUB overrides if needed. DUB deliberately does not use Claude `--bare`,
 which excludes normal subscription credential discovery.
@@ -88,8 +88,8 @@ Artifacts:
 The private run directory is created with mode 0700. Telemetry records requested
 models/effort, role, timestamps, statuses, return codes, failure reasons, and paths.
 Observed model/effort, usage, and parent IDs are NULL when unavailable. There is no
-cross-run learned routing yet. Validated Claude/Grok numeric usage and model rows
-are recorded when exposed. Claude denial inputs are not copied into telemetry;
+cross-run learned routing yet. Validated Claude/Grok numeric usage and model rows,
+Muse `run.usage` rows, and Vibe `export.json` usage are recorded when exposed. Claude denial inputs are not copied into telemetry;
 only their count is retained. Grok incomplete/partial payloads leave telemetry
 unknown. Costs are vendor-reported estimates, not a DUB billing calculation.
 `completed` means all launched workers exited successfully without a recognized
@@ -106,5 +106,5 @@ The [README](../README.md#federation) includes a copyable synthesis prompt.
 
 For opt-in live testing, see `tests/integration/test_live.py`. The ordinary tests
 never consume model quota. Google safe headless policy verification is the main
-remaining blocker to five-provider CLI federation; account access and quotas must
+remaining blocker to enabling Gemini/Antigravity federation; account access and quotas must
 also work independently for each selected provider.

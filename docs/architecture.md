@@ -11,7 +11,7 @@ The Python distribution contains no runtime dependencies:
 | Component | Responsibility |
 | --- | --- |
 | `config.py` | Strict TOML loading, relative-path resolution, inherited model defaults |
-| `providers/base.py` | Six provider contracts, safe worker commands and local help probes |
+| `providers/base.py` | Eight provider contracts (Codex, Claude, Gemini, Antigravity, Grok, Kimi, Muse, Vibe), safe worker commands and local help probes |
 | `assets.py`, `installer.py`, `plugins.py` | Checkout/wheel assets, staged skill or plugin export, conflicts and backups |
 | `doctor.py` | Version/help diagnostics and optional project skill check; auth remains unknown |
 | `router.py` | Task-class role ordering, capability preferences, deterministic ties |
