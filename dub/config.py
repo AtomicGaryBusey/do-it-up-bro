@@ -12,6 +12,8 @@ COMMANDS = {
     "agy": "agy",
     "grok": "grok",
     "kimi": "kimi",
+    "muse": "muse",
+    "vibe": "vibe",
 }
 
 

@@ -27,6 +27,16 @@ its skill before installing the host CLI.
 | Antigravity (`agy`) | `~/.gemini/antigravity-cli/skills` | `.agents/skills` |
 | Grok | `~/.grok/skills` or `$GROK_HOME/skills` | `.grok/skills` |
 | Kimi | `~/.kimi-code/skills` or `$KIMI_CODE_HOME/skills` | `.kimi-code/skills` |
+| Meta Muse | `~/.agents/skills` | `.agents/skills` |
+| Mistral Vibe | `~/.agents/skills` or `$VIBE_HOME/skills` | `.agents/skills` |
+
+Muse and Vibe scan the shared `.agents/skills` directory, so a Codex install is already
+visible to them. `--provider muse|vibe` installs the neutral shared bundle (a selector plus
+every host adapter) when nothing is there, and reports `already-installed` when the
+location holds the packaged skill with exactly the expected file set. Any extra file, edit,
+or symlink is a `conflict`. The shared project bundle now also carries the Muse and Vibe
+adapter notes, so a project bundle written by an earlier DUB needs `--force` (with backup)
+to refresh.
 
 Each destination is `BASE/do-it-up-bro`. `--dry-run` makes no directories or
 provider calls. Each result lists its destination and files. Existing entries

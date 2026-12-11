@@ -1,6 +1,7 @@
 """Install a self-contained skill bundle with recoverable explicit replacement."""
 
 import os
+import re
 import shutil
 import tempfile
 import uuid
@@ -10,6 +11,61 @@ from pathlib import Path
 from dub.assets import asset_root
 from dub.providers.base import PROVIDERS
 from dub.security import PROVIDER_HOME_VARIABLES
+
+# Hosts that natively scan the shared `.agents/skills` directory. They install the
+# neutral shared bundle (a selector plus every host adapter); the packaged skill tells
+# the model to use only the adapter that matches its actual host.
+SHARED_DISCOVERY_PROVIDERS = frozenset({"muse", "vibe"})
+SHARED_HOSTS = ("codex", "agy", "muse", "vibe")
+
+
+def _base_manifest(source: Path) -> dict[str, Path]:
+    return {
+        path.relative_to(source).as_posix(): path for path in source.rglob("*") if path.is_file()
+    }
+
+
+def _shared_manifest(root: Path, source: Path) -> dict[str, Path]:
+    manifest = _base_manifest(source)
+    manifest["references/host-adapter.md"] = root / "adapters/shared/README.md"
+    for host in SHARED_HOSTS:
+        manifest[f"references/{host}-host-adapter.md"] = root / "adapters" / host / "README.md"
+    return manifest
+
+
+def _bundle_files(destination: Path) -> set[str] | None:
+    """Relative file names of a real directory tree; None if links or non-directories."""
+    if not destination.is_dir() or destination.is_symlink():
+        return None
+    paths = list(destination.rglob("*"))
+    if any(p.is_symlink() for p in paths):
+        return None
+    return {p.relative_to(destination).as_posix() for p in paths if p.is_file()}
+
+
+def _matches(destination: Path, manifest: dict[str, Path]) -> bool:
+    """Exact file set and bytes."""
+    existing = _bundle_files(destination)
+    return (
+        existing is not None
+        and existing == set(manifest)
+        and all((destination / n).read_bytes() == s.read_bytes() for n, s in manifest.items())
+    )
+
+
+def _canonical_bundle_present(destination: Path, source: Path) -> bool:
+    """Packaged skill files are byte-identical; only host adapter notes may differ.
+
+    Any file outside the skill and the `references/*host-adapter.md` notes disqualifies it.
+    """
+    existing = _bundle_files(destination)
+    if existing is None:
+        return False
+    canonical = _base_manifest(source)
+    adapters = {n for n in existing if re.fullmatch(r"references/(?:[a-z]+-)?host-adapter\.md", n)}
+    if existing != set(canonical) | adapters or "references/host-adapter.md" not in adapters:
+        return False
+    return all((destination / n).read_bytes() == s.read_bytes() for n, s in canonical.items())
 
 
 def skill_destination(
@@ -38,17 +94,19 @@ def install(
 ) -> dict:
     root = asset_root()
     source = root / "skills/do-it-up-bro"
-    shared = project is not None and provider in {"codex", "agy"}
+    shared = (project is not None and provider in {"codex", "agy"}) or (
+        provider in SHARED_DISCOVERY_PROVIDERS
+    )
     adapter = root / "adapters" / ("shared" if shared else provider) / "README.md"
     if not adapter.is_file():
         raise FileNotFoundError(f"Missing packaged adapter: {provider}")
     destination = skill_destination(provider, project=project, home=home)
     exists = destination.exists() or destination.is_symlink()
-    manifest = {str(path.relative_to(source)): path for path in source.rglob("*") if path.is_file()}
-    manifest["references/host-adapter.md"] = adapter
     if shared:
-        for host in ("codex", "agy"):
-            manifest[f"references/{host}-host-adapter.md"] = root / "adapters" / host / "README.md"
+        manifest = _shared_manifest(root, source)
+    else:
+        manifest = _base_manifest(source)
+        manifest["references/host-adapter.md"] = adapter
     result = {
         "provider": provider,
         "destination": str(destination),
@@ -61,21 +119,25 @@ def install(
         if parent.is_symlink():
             raise ValueError(f"Refusing symlink installation ancestor: {parent}")
     if exists and not force:
-        # A byte-identical shared bundle serves both hosts; never absorb edits,
-        # extra files, or symlinks as an automatic provider upgrade.
-        if shared and destination.is_dir() and not destination.is_symlink():
-            paths = list(destination.rglob("*"))
-            existing = {str(p.relative_to(destination)) for p in paths if p.is_file()}
-            if (
-                not any(p.is_symlink() for p in paths)
-                and existing == set(manifest)
-                and all(
-                    (destination / name).read_bytes() == src.read_bytes()
-                    for name, src in manifest.items()
-                )
-            ):
-                result["action"] = "already-installed"
-                return result
+        # A byte-identical shared bundle serves every host that scans `.agents/skills`;
+        # never absorb edits, extra files, or symlinks as an automatic provider upgrade.
+        identical = shared and _matches(destination, manifest)
+        # Muse/Vibe also accept an older or host-specific adapter note (Codex personal
+        # install); a personal Codex install accepts the neutral shared bundle.
+        lenient = provider in SHARED_DISCOVERY_PROVIDERS and _canonical_bundle_present(
+            destination, source
+        )
+        neutral = (
+            not shared
+            and provider in {"codex", "agy"}
+            and project is None
+            and PROVIDERS[provider].skill_directory == ".agents/skills"
+            and _matches(destination, _shared_manifest(root, source))
+        )
+        if identical or lenient or neutral:
+            result["action"] = "already-installed"
+            result["reason"] = "Shared .agents/skills bundle is already discoverable by this host"
+            return result
         result["action"] = "conflict"
         result["reason"] = "Already exists; --force preserves the old entry outside skill discovery"
         return result

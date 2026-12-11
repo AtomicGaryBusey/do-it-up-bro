@@ -38,3 +38,18 @@ repository index at `.grok-plugin/marketplace.json`. This export produces a loca
 plugin, not a marketplace index. Native validators passed for both local bundles
 with the installed Claude 2.1.277 and Grok 1.0.34 CLIs, without model calls.
 Loading and runtime behavior still depend on the actual host and its policies.
+
+## Muse and Vibe
+
+```sh
+dub plugin --provider muse --output /tmp/dub-muse
+muse plugins validate /tmp/dub-muse
+dub plugin --provider vibe --output /tmp/dub-vibe
+```
+
+Muse's bundle is skill-only (agents are not a Muse plugin capability); install it with
+`muse plugins install` and approve it with `muse plugins approve`, which change host state.
+Vibe's bundle carries the skill plus a subagent-only read-only profile
+(`ai.mistral.vibe/agents/dub-reader.toml`); place it under `$VIBE_HOME/plugins` and enable it
+through `enabled_plugins`. Neither export installs or registers anything. Do not combine
+either with the shared `.agents/skills` copy: both would register `do-it-up-bro`.

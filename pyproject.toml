@@ -31,6 +31,8 @@ packages = ["dub", "dub.providers"]
 "share/dub/adapters/agy" = ["adapters/agy/*.md"]
 "share/dub/adapters/grok" = ["adapters/grok/*.md", "adapters/grok/*.rhai"]
 "share/dub/adapters/kimi" = ["adapters/kimi/*.md"]
+"share/dub/adapters/muse" = ["adapters/muse/*.md"]
+"share/dub/adapters/vibe" = ["adapters/vibe/*.md", "adapters/vibe/*.toml"]
 "share/dub/adapters/herdr" = ["adapters/herdr/*.md"]
 "share/dub/adapters/shared" = ["adapters/shared/*.md"]
 

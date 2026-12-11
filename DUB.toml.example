@@ -51,3 +51,17 @@ enabled = true
 command = "kimi"
 # Federation uses the bundled Read/Grep/Glob-only agent.
 # model = "your-configured-alias"  # alias in Kimi config, not a frozen model ID
+
+[providers.muse]
+enabled = true
+command = "muse"
+# Federation: shell, writes, web, and user questions are disabled by flags.
+# model = "model-id"  # see `muse exec --list-models`
+# effort = "high"     # none/minimal/low/medium/high/xhigh/max/ultra
+
+[providers.vibe]
+enabled = true
+command = "vibe"
+# Federation: approval policy ask denies writes/shell; work order goes by file.
+# model = "your-configured-alias"  # alias in Vibe config
+# effort = "high"                  # --thinking: off/low/medium/high/xhigh/max

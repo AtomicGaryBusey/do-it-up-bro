@@ -81,6 +81,8 @@ If phrase matching does not activate DUB, use the host's explicit invocation:
 | [Antigravity CLI](https://antigravity.google/docs/skills) | `/do-it-up-bro <goal>` |
 | [Grok Build](https://docs.x.ai/build/features/skills-plugins-marketplaces) | `/do-it-up-bro <goal>` |
 | [Kimi Code](https://www.kimi.com/code/docs/en/kimi-code-cli/customization/skills.html) | `/skill:do-it-up-bro <goal>` |
+| Meta Muse Code | Ask it to use `do-it-up-bro` (see [adapter](adapters/muse/README.md)) |
+| Mistral Vibe | Ask it to use `do-it-up-bro` (see [adapter](adapters/vibe/README.md)) |
 | [Gemini CLI](https://geminicli.com/docs/cli/using-agent-skills/) | `/skills reload`, then `/skills list`; ask it to use `do-it-up-bro` and respond to its activation-consent prompt |
 
 The optional `$dub` alias is a separate Codex skill that delegates to the installed
@@ -102,6 +104,8 @@ limitations, and local versions.
 | Google Antigravity CLI | `agy` | Skills and native subagents | Not enabled |
 | xAI Grok Build | `grok` | Subagents and native workflows | Restricted reader, no delegation/web, supplementary sandbox |
 | Moonshot Kimi Code | `kimi` | Agents and AgentSwarm | Print mode with enforced read/search agent |
+| Meta Muse Code | `muse` | Skills, agent delegation, worktrees | `muse exec` with shell/write/web disabled |
+| Mistral Vibe | `vibe` | Skills, `task` subagents, worktrees | Headless, `--approval-policy ask` (denies writes/shell), `--output-dir` export |
 
 Install Antigravity CLI support with `dub install --provider agy`; its personal
 skill directory differs from Gemini's. See the [Antigravity adapter](adapters/agy/README.md).
@@ -116,7 +120,7 @@ For a Grok-first setup, run `dub install --provider grok`, then enter
 `/do-it-up-bro <goal>` in Grok. A Grok-only configuration can set
 `[federation] synthesis_provider = "grok"`; this labels the synthesis handoff,
 not an automatic model call. [Optional plugin exports](docs/plugins.md) provide
-another installation path for Claude and Grok.
+another installation path for Claude, Grok, Muse, and Vibe.
 
 ## Herdr transport
 

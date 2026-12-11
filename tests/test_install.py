@@ -25,6 +25,63 @@ class InstallTests(unittest.TestCase):
             self.assertFalse(backup.is_relative_to(target.parent))
             self.assertFalse((target / "user-notes.md").exists())
 
+    def test_muse_and_vibe_share_agents_directory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            for provider in ("muse", "vibe"):
+                self.assertEqual(
+                    skill_destination(provider, home=home), home / ".agents/skills/do-it-up-bro"
+                )
+            self.assertEqual(install("codex", home=home)["action"], "copy")
+            for provider in ("muse", "vibe"):
+                self.assertEqual(install(provider, home=home)["action"], "already-installed")
+            target = home / ".agents/skills/do-it-up-bro"
+            (target / "SKILL.md").write_text("modified")
+            self.assertEqual(install("muse", home=home)["action"], "conflict")
+
+    def test_every_install_order_is_symmetric(self):
+        hosts = ("codex", "agy", "muse", "vibe")
+        for scope in ("home", "project"):
+            for first in hosts:
+                for second in hosts:
+                    with self.subTest(scope=scope, first=first, second=second):
+                        with tempfile.TemporaryDirectory() as folder:
+                            base = Path(folder).resolve()
+                            kwargs = {"home": base} if scope == "home" else {"project": base}
+                            if scope == "home" and "agy" in (first, second):
+                                continue  # Antigravity's personal root is its own directory.
+                            self.assertEqual(install(first, **kwargs)["action"], "copy")
+                            expected = (
+                                "conflict"
+                                if first == second and first in ("codex", "agy") and scope == "home"
+                                else "already-installed"
+                            )
+                            self.assertEqual(install(second, **kwargs)["action"], expected)
+
+    def test_foreign_files_never_count_as_installed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            install("codex", home=home)
+            target = home / ".agents/skills/do-it-up-bro"
+            (target / "evil.sh").write_text("x")
+            for provider in ("muse", "vibe"):
+                self.assertEqual(install(provider, home=home)["action"], "conflict")
+            (target / "evil.sh").unlink()
+            (target / "references/extra.md").write_text("x")
+            self.assertEqual(install("vibe", home=home)["action"], "conflict")
+
+    def test_muse_fresh_install_is_the_neutral_shared_bundle(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            result = install("muse", home=home)
+            self.assertEqual(result["action"], "copy")
+            refs = Path(result["destination"]) / "references"
+            for host in ("codex", "agy", "muse", "vibe"):
+                self.assertTrue((refs / f"{host}-host-adapter.md").is_file())
+            self.assertIn("Muse", (refs / "muse-host-adapter.md").read_text())
+            with patch.dict(os.environ, {"VIBE_HOME": str(home / "vh")}):
+                self.assertEqual(skill_destination("vibe"), home / "vh/skills/do-it-up-bro")
+
     def test_all_provider_project_paths(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder).resolve()

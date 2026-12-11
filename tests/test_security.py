@@ -16,3 +16,11 @@ class EnvironmentTests(unittest.TestCase):
                 self.assertEqual(env[expected], str(Path("relative config").absolute()))
                 self.assertEqual(set(env) & set(values), {expected})
             self.assertFalse(set(child_environment()) & set(values))
+
+    def test_windows_locations_pass_but_secrets_do_not(self):
+        values = {"USERPROFILE": "C:/u", "TEMP": "C:/t", "OPENAI_API_KEY": "secret"}
+        with patch.dict(os.environ, values):
+            env = child_environment("vibe")
+        self.assertEqual(env.get("USERPROFILE"), "C:/u")
+        self.assertEqual(env.get("TEMP"), "C:/t")
+        self.assertNotIn("OPENAI_API_KEY", env)

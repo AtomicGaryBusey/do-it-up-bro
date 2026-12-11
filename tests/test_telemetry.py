@@ -182,3 +182,110 @@ class TelemetryTests(unittest.TestCase):
         self.assertIsNone(row[1])
         artifact = json.loads(redact(json.dumps({"usage_if_exposed": row[0]})))
         self.assertEqual(json.loads(artifact["usage_if_exposed"]), {"usage": {"input_tokens": 42}})
+
+
+def _muse_line(payload_type, payload):
+    return json.dumps({"record_type": "status", "payload_type": payload_type, "payload": payload})
+
+
+def test_muse_usage_model_and_terminal():
+    usage = {
+        "calls": 2,
+        "failed_calls": 0,
+        "models": [
+            {
+                "model": "muse-spark",
+                "calls": 2,
+                "input_tokens": 10,
+                "output_tokens": 5,
+                "cached_tokens": 3,
+                "reasoning_tokens": 1,
+            }
+        ],
+    }
+    out = "\n".join(
+        [
+            "not json",
+            _muse_line("run.usage", usage),
+            _muse_line("run.terminal.completed", {"terminal": "completed"}),
+        ]
+    )
+    result = parse_result("muse", out)
+    assert result["failure_reason"] is None and result["model_observed"] == "muse-spark"
+    observed = json.loads(result["usage_if_exposed"])
+    assert observed["usage"] == {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cache_read_input_tokens": 3,
+        "reasoning_tokens": 1,
+    }
+
+
+def test_muse_failure_zero_usage_and_garbage_stay_unknown():
+    zero = {"calls": 1, "models": [{"model": None, "calls": 1, "input_tokens": 0}]}
+    out = "\n".join(
+        [
+            _muse_line("run.usage", zero),
+            _muse_line("run.terminal.failed", {"terminal": "failed"}),
+        ]
+    )
+    result = parse_result("muse", out)
+    assert result["failure_reason"] == "Muse run ended: failed"
+    assert result["model_observed"] is None
+    assert "usage" not in json.loads(result["usage_if_exposed"])
+    assert parse_result("muse", "garbage")["usage_if_exposed"] is None
+    bad = _muse_line("run.terminal.x", {"terminal": "<script>"})
+    assert parse_result("muse", bad)["failure_reason"] == "Muse run ended: unrecognized"
+
+
+def test_vibe_export():
+    export = {
+        "schema_version": 1,
+        "outcome": "finished",
+        "usage": {
+            "input_tokens": 7,
+            "output_tokens": 2,
+            "cached_input_tokens": 1,
+            "total_tokens": 9,
+        },
+        "cost_usd": 0.01,
+        "steps": 3,
+        "exit_code": 0,
+        "config": {"active_model": "mistral-large-4-0"},
+    }
+    result = parse_result("vibe", "", json.dumps(export))
+    assert result["failure_reason"] is None and result["model_observed"] == "mistral-large-4-0"
+    observed = json.loads(result["usage_if_exposed"])
+    assert observed["usage"]["cache_read_input_tokens"] == 1 and observed["num_turns"] == 3
+    export["outcome"] = "turn_limit"
+    assert (
+        parse_result("vibe", "", json.dumps(export))["failure_reason"]
+        == "Vibe run ended: turn_limit"
+    )
+    assert parse_result("vibe", "{}", None)["usage_if_exposed"] is None
+    assert parse_result("vibe", "", '{"schema_version": 2}')["failure_reason"] is None
+    assert parse_result("vibe", "", "not json")["usage_if_exposed"] is None
+
+
+def test_hostile_muse_and_vibe_inputs_never_raise():
+    for models in (5, "x", {"a": 1}, [5, None, {"model": 7, "input_tokens": True}]):
+        out = _muse_line("run.usage", {"calls": True, "models": models})
+        result = parse_result("muse", out)
+        assert result["model_observed"] is None and result["failure_reason"] is None
+    dup = '{"payload_type":"run.usage","payload":{},"payload_type":"x"}'
+    assert parse_result("muse", dup)["usage_if_exposed"] is None
+    assert parse_result("muse", "x" * 1_048_577)["usage_if_exposed"] is None
+    for bad in ('{"schema_version": true, "outcome": "turn_limit"}', '{"schema_version": 1.0}'):
+        assert parse_result("vibe", "", bad)["failure_reason"] is None
+    hostile = {
+        "schema_version": 1,
+        "outcome": "finished",
+        "usage": {"input_tokens": True, "output_tokens": -1, "total_tokens": 10**30},
+        "cost_usd": float("nan"),
+        "steps": True,
+        "exit_code": 999,
+        "config": {"active_model": "bad model; rm -rf /"},
+    }
+    result = parse_result("vibe", "", json.dumps(hostile))
+    assert result["model_observed"] is None and result["usage_if_exposed"] is None
+    assert parse_result("vibe", "", "x" * 1_048_577)["usage_if_exposed"] is None

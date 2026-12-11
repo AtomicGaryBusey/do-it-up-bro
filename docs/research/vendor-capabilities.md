@@ -12,6 +12,8 @@ documentation-backed interfaces, not claims of successful paid execution.
 | Google Antigravity CLI (`agy`) | Separate installer; skills/subagents/worktrees | Not enabled | 1.2.7 via `agy --version` |
 | xAI Grok Build | Subagents and Rhai workflows | `grok -p`, reader profile and allowlist; sandbox supplementary | 1.0.34 |
 | Moonshot Kimi Code | Skills, isolated agents, AgentSwarm | `kimi -p`, enforced read/search agent | 2.0.1 |
+| Meta Muse Code | Skills, agent delegation, worktrees | `muse exec --json`, `:read-only` profile, shell/write/web disabled | 1.4.28 |
+| Mistral Vibe | Skills, `task` subagents, worktrees | headless, approval policy `ask` denies writes/shell, `--output-dir` export | 3.2.3 |
 | Herdr (transport) | Routes phrase to an existing host agent | Separate `dub herdr` command | 0.9.1 |
 
 Detailed evidence:
@@ -22,6 +24,8 @@ Detailed evidence:
 - [Antigravity CLI adapter](../../adapters/agy/README.md)
 - [Grok adapter](../../adapters/grok/README.md)
 - [Kimi adapter](../../adapters/kimi/README.md)
+- [Muse adapter](../../adapters/muse/README.md)
+- [Vibe adapter](../../adapters/vibe/README.md)
 - [Portable standard and OpenAI/Anthropic research](codex-claude.md)
 - [Google/xAI/Moonshot research](google-grok-kimi.md)
 - [Herdr research](herdr.md)

@@ -70,7 +70,23 @@ PROVIDERS = {
         ".kimi-code/skills",
         capabilities=("analysis", "model-selection", "subagents"),
     ),
+    "muse": Provider(
+        "muse",
+        "muse",
+        ".agents/skills",
+        capabilities=("analysis", "model-selection", "subagents", "effort", "sandbox"),
+        federation_capabilities=("analysis", "model-selection", "effort", "sandbox"),
+    ),
+    "vibe": Provider(
+        "vibe",
+        "vibe",
+        ".agents/skills",
+        capabilities=("analysis", "model-selection", "subagents", "effort"),
+        federation_capabilities=("analysis", "model-selection", "effort"),
+    ),
 }
+
+PROMPT_FILE_PROVIDERS = frozenset({"grok", "vibe", "muse"})
 
 
 def build_command(
@@ -82,12 +98,17 @@ def build_command(
     *,
     prompt_file: str | None = None,
     sandbox: bool = True,
+    output_dir: str | None = None,
 ) -> list[str]:
     provider = PROVIDERS[provider_key]
     if not provider.headless:
         raise ValueError(provider.reason)
-    if prompt_file is not None and provider_key != "grok":
-        raise ValueError("File prompt transport is currently supported only for Grok")
+    if prompt_file is not None and provider_key not in PROMPT_FILE_PROVIDERS:
+        raise ValueError("File prompt transport is supported only for Grok, Muse, and Vibe")
+    if prompt_file is not None and (
+        not prompt_file or prompt_file.startswith("-") or "\0" in prompt_file
+    ):
+        raise ValueError("Prompt file must be a nonempty path, not a flag")
     for value in (model, effort):
         if value is not None and (not value or value.startswith("-") or "\0" in value):
             raise ValueError("Model/effort must be nonempty values, not flags")
@@ -149,9 +170,61 @@ def build_command(
                 raise ValueError("Unsupported Grok effort")
             args += ["--effort", effort]
         if prompt_file is not None:
-            if not prompt_file or prompt_file.startswith("-") or "\0" in prompt_file:
-                raise ValueError("Prompt file must be a nonempty path, not a flag")
             return args + ["--prompt-file", prompt_file]
+        return args + ["-p", prompt]
+    if provider_key == "muse":
+        # Meta Muse Code: headless `exec`. Shell, non-shell writes, and web are
+        # withheld by flags; the OS sandbox and workspace trust stay at defaults
+        # (untrusted workspace: no project skills, rules, or MCP servers).
+        args = [
+            command,
+            "exec",
+            "--json",
+            "--no-session-log",
+            "--permission-profile",
+            ":read-only",
+            "--disable-shell",
+            "--disable-write",
+            "--disable-web-tools",
+            "--disable-request-user-input",
+            "--no-foreign-personal-context",
+        ]
+        if model:
+            args += ["--model", model]
+        if effort:
+            if effort not in {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}:
+                raise ValueError("Unsupported Muse effort")
+            args += ["--reasoning-effort", effort]
+        if prompt_file is not None:
+            return args + ["--prompt-file", prompt_file]
+        return args + ["--", prompt]
+    if provider_key == "vibe":
+        # Mistral Vibe 3.2.3, verified live: --enabled-tools does NOT disable other tools
+        # (write_file, bash, edit, run_typescript stay callable) and `grep`/`task` are not
+        # tool names in this runtime. The enforcement that held was the approval policy:
+        # under `ask`, a headless run cannot approve, so every write/shell call was denied.
+        # DUB therefore pins `--approval-policy ask` so config cannot select auto-approve.
+        args = [command, "--output", "json", "--max-turns", "12", "--approval-policy", "ask"]
+        args += ["--enabled-tools", "read_file"]
+        for tool in ("web_fetch", "web_search", "ask_user_question", "bash", "edit", "write_file"):
+            args += ["--disabled-tools", tool]
+        if output_dir is not None:
+            if not output_dir or output_dir.startswith("-") or "\0" in output_dir:
+                raise ValueError("Output directory must be a nonempty path, not a flag")
+            # export.json carries outcome, usage, cost, and the resolved model alias.
+            args += ["--output-dir", output_dir]
+        if model:
+            args += ["--model", model]
+        if effort:
+            if effort not in {"off", "low", "medium", "high", "xhigh", "max"}:
+                raise ValueError("Unsupported Vibe thinking level")
+            args += ["--thinking", effort]
+        if prompt_file is not None:
+            return args + ["--prompt-file", prompt_file]
+        # `-p` takes an optional value, and Vibe has no `--` separator verified: a prompt
+        # that looks like a flag could be parsed as one (e.g. --auto-approve).
+        if prompt.startswith("-"):
+            raise ValueError("Vibe prompts beginning with '-' require prompt-file transport")
         return args + ["-p", prompt]
     if effort:
         raise ValueError(
@@ -193,6 +266,28 @@ REQUIRED_HELP = {
         "--prompt-file",
     ),
     "kimi": ("--agent-file", "--output-format", "stream-json"),
+    "muse": (
+        "--json",
+        "--permission-profile",
+        "--prompt-file",
+        "--disable-shell",
+        "--disable-write",
+        "--disable-web-tools",
+        "--disable-request-user-input",
+        "--no-foreign-personal-context",
+        "--no-session-log",
+        "--reasoning-effort",
+    ),
+    "vibe": (
+        "--prompt-file",
+        "--output",
+        "--max-turns",
+        "--approval-policy",
+        "--enabled-tools",
+        "--disabled-tools",
+        "--output-dir",
+        "--thinking",
+    ),
 }
 
 
@@ -201,7 +296,7 @@ def probe_compatibility(provider_key: str, command: str) -> dict:
     provider = PROVIDERS[provider_key]
     if not provider.headless:
         return {"compatible": False, "reason": provider.reason}
-    args = [command, "exec", "--help"] if provider_key == "codex" else [command, "--help"]
+    args = [command, "exec", "--help"] if provider_key in {"codex", "muse"} else [command, "--help"]
     try:
         result = subprocess.run(
             args,

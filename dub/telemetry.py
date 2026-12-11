@@ -47,13 +47,147 @@ def _counts(value, fields):
     return {k: v for k, v in value.items() if k in fields and type(v) is int and _number(v)}
 
 
-def parse_result(provider: str, stdout: str) -> dict:
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}")
+
+
+def _parse_muse(stdout: str) -> dict:
+    """Muse `exec --json`: JSONL envelopes. Only run.usage and run.terminal.* are read.
+
+    Verified against muse 1.4.28 echo output. Terminal states other than
+    "completed" are reported as failures; unknown shapes stay unknown.
+    """
+    result = dict(
+        model_observed=None, effort_observed=None, usage_if_exposed=None, failure_reason=None
+    )
+    usage_payload = None
+    terminal = None
+    for line in stdout.splitlines():
+        if not line.startswith("{"):
+            continue
+        try:
+            record = json.loads(line, object_pairs_hook=_unique)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(record, dict) or not isinstance(record.get("payload"), dict):
+            continue
+        kind = record.get("payload_type")
+        if kind == "run.usage":
+            usage_payload = record["payload"]
+        elif isinstance(kind, str) and kind.startswith("run.terminal"):
+            terminal = record["payload"]
+    if terminal is not None:
+        state = terminal.get("terminal")
+        if isinstance(state, str) and state != "completed":
+            safe = state if re.fullmatch(r"[a-z_.-]{1,40}", state) else "unrecognized"
+            result["failure_reason"] = "Muse run ended: " + safe
+    if usage_payload is None:
+        return result
+    observed = {}
+    totals = {}
+    models = {}
+    rows = usage_payload.get("models")
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        counts = {
+            out: row[src]
+            for src, out in (
+                ("input_tokens", "input_tokens"),
+                ("output_tokens", "output_tokens"),
+                ("cached_tokens", "cache_read_input_tokens"),
+                ("reasoning_tokens", "reasoning_tokens"),
+            )
+            if type(row.get(src)) is int and _number(row[src])
+        }
+        for key, value in counts.items():
+            totals[key] = totals.get(key, 0) + value
+        name = row.get("model")
+        if isinstance(name, str) and _MODEL_ID.fullmatch(name) and len(models) < 32:
+            models[name] = {"modelCalls": row["calls"]} if type(row.get("calls")) is int else {}
+    # An all-zero total (e.g. the echo provider) is not evidence of usage.
+    if any(totals.values()):
+        observed["usage"] = totals
+    for key in ("calls", "failed_calls"):
+        if type(usage_payload.get(key)) is int and _number(usage_payload[key]):
+            observed[key] = usage_payload[key]
+    if models:
+        result["model_observed"] = redact(",".join(sorted(models)))
+    if observed:
+        result["usage_if_exposed"] = redact(json.dumps(observed, sort_keys=True, allow_nan=False))
+    return result
+
+
+def _parse_vibe_export(text: str) -> dict:
+    """Vibe `--output-dir` export.json (schema_version 1; vibe/app_server/run_export.py).
+
+    Stdout shape is compiled into Vibe and unverified, so only the export is read.
+    Any outcome other than "finished" is a failure.
+    """
+    result = dict(
+        model_observed=None, effort_observed=None, usage_if_exposed=None, failure_reason=None
+    )
+    if len(text) > 1_048_576:
+        return result
+    try:
+        payload = json.loads(text, object_pairs_hook=_unique)
+    except (ValueError, RecursionError):
+        return result
+    if (
+        not isinstance(payload, dict)
+        or type(payload.get("schema_version")) is not int
+        or payload["schema_version"] != 1
+    ):
+        return result
+    outcome = payload.get("outcome")
+    if isinstance(outcome, str) and outcome != "finished":
+        safe = outcome if re.fullmatch(r"[a-z_]{1,40}", outcome) else "unrecognized"
+        result["failure_reason"] = "Vibe run ended: " + safe
+    observed = {}
+    usage = payload.get("usage")
+    if isinstance(usage, dict):
+        counts = {
+            out: usage[src]
+            for src, out in (
+                ("input_tokens", "input_tokens"),
+                ("output_tokens", "output_tokens"),
+                ("cached_input_tokens", "cache_read_input_tokens"),
+                ("total_tokens", "total_tokens"),
+            )
+            if type(usage.get(src)) is int and _number(usage[src])
+        }
+        if any(counts.values()):
+            observed["usage"] = counts
+    if _number(payload.get("cost_usd")):
+        observed["total_cost_usd"] = payload["cost_usd"]
+    if type(payload.get("steps")) is int and _number(payload["steps"]):
+        observed["num_turns"] = payload["steps"]
+    if type(payload.get("exit_code")) is int and 0 <= payload["exit_code"] <= 255:
+        observed["exit_code"] = payload["exit_code"]
+    subagents = payload.get("subagents")
+    if isinstance(subagents, list) and subagents:
+        # Subagents are not expected for the read-only worker; surface any that ran.
+        observed["subagent_count"] = len(subagents)
+    config = payload.get("config")
+    alias = config.get("active_model") if isinstance(config, dict) else None
+    if isinstance(alias, str) and _MODEL_ID.fullmatch(alias):
+        # A configured alias, as resolved by Vibe; not a raw vendor model id.
+        result["model_observed"] = redact(alias)
+    if observed:
+        result["usage_if_exposed"] = redact(json.dumps(observed, sort_keys=True, allow_nan=False))
+    return result
+
+
+def parse_result(provider: str, stdout: str, export: str | None = None) -> dict:
     """Return ledger-ready metadata; never retain arbitrary payloads or denial inputs."""
     result = dict(
         model_observed=None, effort_observed=None, usage_if_exposed=None, failure_reason=None
     )
-    if provider not in {"claude", "grok"} or len(stdout) > 1_048_576:
+    if provider not in {"claude", "grok", "muse", "vibe"} or len(stdout) > 1_048_576:
         return result
+    if provider == "muse":
+        return _parse_muse(stdout)
+    if provider == "vibe":
+        return _parse_vibe_export(export) if export else result
     try:
         payload = json.loads(stdout, object_pairs_hook=_unique)
     except (ValueError, RecursionError):
